@@ -36,7 +36,7 @@ struct ContentView: View {
                 } header: {
                     Text("Fill in any 3 with units, leave 2 blank")
                 } footer: {
-                    Text("Down is positive. Units: m/s or ft/s (fps, f/s), m/s^2 or ft/s^2, m or ft, s.")
+                    Text("Down is positive. Units: m/s or ft/s (fps, f/s), m/s^2 or ft/s^2, m or ft, s (optional for time).")
                 }
 
                 Section {

@@ -53,7 +53,7 @@ enum Variable: String, CaseIterable {
         switch self {
         case .vi, .vf: return "e.g. 0 m/s or 0 fps"
         case .a:       return "e.g. 9.8 m/s^2 or 32.2 ft/s^2"
-        case .t:       return "e.g. 2 s"
+        case .t:       return "e.g. 2 or 2 s"
         case .dx:      return "e.g. 20 m or 65 ft"
         }
     }

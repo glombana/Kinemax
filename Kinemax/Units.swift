@@ -63,6 +63,8 @@ enum Units {
         }
         let unit = normalize(unitPart)
         if unit.isEmpty {
+            // Time only comes in seconds, so a bare number is unambiguous.
+            if variable == .t { return number }
             throw UnitError.missingUnit(variable)
         }
         guard let factor = accepted[variable]?[unit] else {
