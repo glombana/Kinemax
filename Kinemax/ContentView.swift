@@ -4,89 +4,106 @@
 //
 //  Created by Greg Lombana on 5/7/25.
 //
+//  The screen. It only collects what you type, hands it to
+//  KinematicsSolver, and shows what comes back. No physics lives here.
+//
 
 import SwiftUI
 
 struct ContentView: View {
-    @State private var Vi: String = ""
-    @State private var Vf: String = ""
-    @State private var dV: String = ""
-    @State private var Xi: String = ""
-    @State private var Xf: String = ""
-    @State private var dX: String = ""
-    @State private var A: String = ""
-    @State private var T: String = ""
-    
-    @State private var solveFor: String = ""
-    @State private var result: String = ""
+    // One text box per variable. `@State` tells SwiftUI to redraw the
+    // screen whenever any of these change.
+    @State private var inputs: [Variable: String] = [:]
+    @State private var resultLines: [String] = []
+    @State private var errorMessage: String?
 
     var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 16) {
-                Text("Enter known values (meters and seconds)")
-                    .font(.headline)
-                Text("Enter '!' for the variable to solve for")
-                    .font(.subheadline)
-
-                Group {
-                    inputField(label: "Initial Velocity (Vi)", text: $Vi)
-                    inputField(label: "Final Velocity (Vf)", text: $Vf)
-                    inputField(label: "Change in Velocity (dV)", text: $dV)
-                    inputField(label: "Initial Position (Xi)", text: $Xi)
-                    inputField(label: "Final Position (Xf)", text: $Xf)
-                    inputField(label: "Change in Position (dX)", text: $dX)
-                    inputField(label: "Acceleration (A)", text: $A)
-                    inputField(label: "Time (T)", text: $T)
+        NavigationStack {
+            Form {
+                Section {
+                    ForEach(Variable.allCases, id: \.self) { variable in
+                        TextField(variable.label, text: binding(for: variable))
+                            .keyboardType(.numbersAndPunctuation) // has digits, ".", and "-"
+                    }
+                } header: {
+                    Text("Fill in any 3, leave 2 blank")
                 }
 
-                Button("Solve") {
-                    solve()
+                Section {
+                    Button("Solve", action: solve)
+                    Button("Clear", role: .destructive, action: clear)
                 }
-                .padding()
-                .background(Color.blue)
-                .foregroundColor(.white)
-                .cornerRadius(10)
 
-                Text(result)
-                    .font(.title2)
-                    .foregroundColor(.green)
+                if let errorMessage {
+                    Section("Problem") {
+                        Text(errorMessage).foregroundStyle(.red)
+                    }
+                }
+
+                ForEach(Array(resultLines.enumerated()), id: \.offset) { index, line in
+                    Section(resultLines.count > 1 ? "Answer \(index + 1)" : "Answer") {
+                        Text(line).font(.title3.monospacedDigit())
+                    }
+                }
             }
-            .padding()
+            .navigationTitle("Kinemax")
         }
     }
 
-    func inputField(label: String, text: Binding<String>) -> some View {
-        VStack(alignment: .leading) {
-            Text(label).font(.subheadline)
-            TextField(label, text: text)
-                .textFieldStyle(RoundedBorderTextFieldStyle())
+    /// Connects one text box to its slot in the `inputs` dictionary.
+    private func binding(for variable: Variable) -> Binding<String> {
+        Binding(
+            get: { inputs[variable, default: ""] },
+            set: { inputs[variable] = $0 }
+        )
+    }
+
+    private func solve() {
+        resultLines = []
+        errorMessage = nil
+
+        // 1. Turn the typed text into numbers. Blank boxes are the unknowns.
+        var known: [Variable: Double] = [:]
+        for variable in Variable.allCases {
+            let text = inputs[variable, default: ""]
+                .trimmingCharacters(in: .whitespaces)
+                .replacingOccurrences(of: ",", with: ".") // accept "1,5" as 1.5
+            if text.isEmpty { continue }
+            guard let number = Double(text) else {
+                errorMessage = "\"\(text)\" in \(variable.label) isn't a number."
+                return
+            }
+            known[variable] = number
+        }
+
+        // 2. Ask the solver. `try` means it might throw one of our SolverErrors.
+        do {
+            let solutions = try KinematicsSolver.solve(known)
+            let unknowns = Variable.allCases.filter { known[$0] == nil }
+
+            // 3. Show only the two values the user didn't enter.
+            resultLines = solutions.map { solution in
+                unknowns
+                    .map { "\($0.rawValue) = \(format(solution.value(of: $0)))" }
+                    .joined(separator: "\n")
+            }
+        } catch let error as SolverError {
+            errorMessage = error.message
+        } catch {
+            errorMessage = error.localizedDescription
         }
     }
 
-    func solve() {
-        let vars: [String: String] = ["Vi": Vi, "Vf": Vf, "dV": dV, "Xi": Xi, "Xf": Xf, "dX": dX, "A": A, "T": T]
+    private func clear() {
+        inputs = [:]
+        resultLines = []
+        errorMessage = nil
+    }
 
-        guard let target = vars.first(where: { $0.value == "!" })?.key else {
-            result = "Please mark one variable with '!' to solve for."
-            return
-        }
-        solveFor = target
-
-        // Convert knowns to Doubles where possible
-        let v = vars.mapValues { Double($0) ?? nil }
-        var solutions: [Double] = []
-
-        // Example: solve for Vf
-        if solveFor == "Vf", let Vi = v["Vi"]!, let A = v["A"]!, let T = v["T"]! {
-            solutions.append(Vi + A * T)
-        }
-
-        if !solutions.isEmpty {
-            let formatted = solutions.map { String(format: "%.2f", $0) }.joined(separator: ", ")
-            result = "\(solveFor) = \(formatted)"
-        } else {
-            result = "No valid solution found."
-        }
+    /// Up to 4 decimals, no trailing zeros (2.5 not 2.5000).
+    private func format(_ x: Double) -> String {
+        let cleaned = abs(x) < KinematicsSolver.epsilon ? 0 : x // avoid showing "-0"
+        return cleaned.formatted(.number.precision(.fractionLength(0...4)))
     }
 }
 
