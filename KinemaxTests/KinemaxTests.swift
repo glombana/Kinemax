@@ -127,6 +127,11 @@ struct UnitTests {
         }
     }
 
+    @Test func timeDefaultsToSeconds() throws {
+        #expect(try Units.parse("2", for: .t) == 2)
+        #expect(try Units.parse("2 s", for: .t) == 2)
+    }
+
     @Test func wrongKindOfUnitIsRejected() {
         #expect(throws: UnitError.unknownUnit(.dx, "m/s")) {
             try Units.parse("5 m/s", for: .dx)
