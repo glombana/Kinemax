@@ -4,16 +4,19 @@
 //
 //  Created by Greg Lombana on 5/7/25.
 //
-//  The screen. It only collects what you type, hands it to
-//  KinematicsSolver, and shows what comes back. No physics lives here.
+//  The screen. It only collects what you type, hands it to Units (to read
+//  the units) and KinematicsSolver (to do the physics), and shows the answer.
 //
 
 import SwiftUI
 
 struct ContentView: View {
+    /// Starting values: a ball dropped from rest, falling under gravity.
+    static let defaults: [Variable: String] = [.vi: "0 m/s", .a: "9.8 m/s^2"]
+
     // One text box per variable. `@State` tells SwiftUI to redraw the
     // screen whenever any of these change.
-    @State private var inputs: [Variable: String] = [:]
+    @State private var inputs: [Variable: String] = ContentView.defaults
     @State private var resultLines: [String] = []
     @State private var errorMessage: String?
 
@@ -22,16 +25,23 @@ struct ContentView: View {
             Form {
                 Section {
                     ForEach(Variable.allCases, id: \.self) { variable in
-                        TextField(variable.label, text: binding(for: variable))
-                            .keyboardType(.numbersAndPunctuation) // has digits, ".", and "-"
+                        VStack(alignment: .leading, spacing: 4) {
+                            Text(variable.label).font(.subheadline)
+                            TextField(variable.placeholder, text: binding(for: variable))
+                                .keyboardType(.numbersAndPunctuation) // digits, ".", "-", "/"
+                                .autocorrectionDisabled()
+                                .textInputAutocapitalization(.never)
+                        }
                     }
                 } header: {
-                    Text("Fill in any 3, leave 2 blank")
+                    Text("Fill in any 3 with units, leave 2 blank")
+                } footer: {
+                    Text("Down is positive. Units: m/s or ft/s (fps, f/s), m/s^2 or ft/s^2, m or ft, s.")
                 }
 
                 Section {
                     Button("Solve", action: solve)
-                    Button("Clear", role: .destructive, action: clear)
+                    Button("Reset to dropped ball", role: .destructive, action: reset)
                 }
 
                 if let errorMessage {
@@ -42,7 +52,7 @@ struct ContentView: View {
 
                 ForEach(Array(resultLines.enumerated()), id: \.offset) { index, line in
                     Section(resultLines.count > 1 ? "Answer \(index + 1)" : "Answer") {
-                        Text(line).font(.title3.monospacedDigit())
+                        Text(line).font(.body.monospacedDigit())
                     }
                 }
             }
@@ -62,31 +72,28 @@ struct ContentView: View {
         resultLines = []
         errorMessage = nil
 
-        // 1. Turn the typed text into numbers. Blank boxes are the unknowns.
-        var known: [Variable: Double] = [:]
-        for variable in Variable.allCases {
-            let text = inputs[variable, default: ""]
-                .trimmingCharacters(in: .whitespaces)
-                .replacingOccurrences(of: ",", with: ".") // accept "1,5" as 1.5
-            if text.isEmpty { continue }
-            guard let number = Double(text) else {
-                errorMessage = "\"\(text)\" in \(variable.label) isn't a number."
-                return
-            }
-            known[variable] = number
-        }
-
-        // 2. Ask the solver. `try` means it might throw one of our SolverErrors.
         do {
+            // 1. Read each box. Blank boxes are the unknowns; the rest become
+            //    metric numbers (feet are converted to meters here).
+            var known: [Variable: Double] = [:]
+            for variable in Variable.allCases {
+                if let value = try Units.parse(inputs[variable, default: ""], for: variable) {
+                    known[variable] = value
+                }
+            }
+
+            // 2. Ask the solver.
             let solutions = try KinematicsSolver.solve(known)
             let unknowns = Variable.allCases.filter { known[$0] == nil }
 
-            // 3. Show only the two values the user didn't enter.
+            // 3. Show the two values you didn't enter, in metric and feet.
             resultLines = solutions.map { solution in
                 unknowns
-                    .map { "\($0.rawValue) = \(format(solution.value(of: $0)))" }
+                    .map { Units.describe($0, solution.value(of: $0)) }
                     .joined(separator: "\n")
             }
+        } catch let error as UnitError {
+            errorMessage = error.message
         } catch let error as SolverError {
             errorMessage = error.message
         } catch {
@@ -94,16 +101,10 @@ struct ContentView: View {
         }
     }
 
-    private func clear() {
-        inputs = [:]
+    private func reset() {
+        inputs = ContentView.defaults
         resultLines = []
         errorMessage = nil
-    }
-
-    /// Up to 4 decimals, no trailing zeros (2.5 not 2.5000).
-    private func format(_ x: Double) -> String {
-        let cleaned = abs(x) < KinematicsSolver.epsilon ? 0 : x // avoid showing "-0"
-        return cleaned.formatted(.number.precision(.fractionLength(0...4)))
     }
 }
 

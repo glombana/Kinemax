@@ -26,14 +26,35 @@ import Foundation
 enum Variable: String, CaseIterable {
     case vi, vf, a, t, dx
 
-    /// The text shown next to each box on screen.
+    /// The text shown above each box on screen.
     var label: String {
         switch self {
-        case .vi: return "Initial velocity, Vi (m/s)"
-        case .vf: return "Final velocity, Vf (m/s)"
-        case .a:  return "Acceleration, a (m/s²)"
-        case .t:  return "Time, t (s)"
-        case .dx: return "Displacement, Δx (m)"
+        case .vi: return "Initial velocity, Vi"
+        case .vf: return "Final velocity, Vf"
+        case .a:  return "Acceleration, a"
+        case .t:  return "Time, t"
+        case .dx: return "Displacement, Δx"
+        }
+    }
+
+    /// Short name used in answers, e.g. "Vf = 19.6 m/s".
+    var symbol: String {
+        switch self {
+        case .vi: return "Vi"
+        case .vf: return "Vf"
+        case .a:  return "a"
+        case .t:  return "t"
+        case .dx: return "Δx"
+        }
+    }
+
+    /// Grey hint text inside an empty box, showing what units it accepts.
+    var placeholder: String {
+        switch self {
+        case .vi, .vf: return "e.g. 0 m/s or 0 fps"
+        case .a:       return "e.g. 9.8 m/s^2 or 32.2 ft/s^2"
+        case .t:       return "e.g. 2 s"
+        case .dx:      return "e.g. 20 m or 65 ft"
         }
     }
 }
