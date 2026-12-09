@@ -97,3 +97,64 @@ struct KinemaxTests {
         }
     }
 }
+
+// Units: reading what you type and converting feet to meters.
+struct UnitTests {
+
+    @Test func metricPassesThrough() throws {
+        #expect(try Units.parse("9.8 m/s^2", for: .a) == 9.8)
+        #expect(try Units.parse("9.8m/s²", for: .a) == 9.8)
+        #expect(try Units.parse("20 m", for: .dx) == 20)
+        #expect(try Units.parse("2 s", for: .t) == 2)
+        #expect(try Units.parse("0 m/s", for: .vi) == 0)
+    }
+
+    @Test func feetConvertToMeters() throws {
+        for text in ["10 fps", "10 f/s", "10 ft/s", "10 FPS", "10 ft/sec"] {
+            #expect(near(try Units.parse(text, for: .vf)!, 3.048), "\(text)")
+        }
+        #expect(near(try Units.parse("32.174 ft/s^2", for: .a)!, 9.80664))
+        #expect(near(try Units.parse("100 ft", for: .dx)!, 30.48))
+    }
+
+    @Test func blankMeansUnknown() throws {
+        #expect(try Units.parse("   ", for: .t) == nil)
+    }
+
+    @Test func unitIsRequired() {
+        #expect(throws: UnitError.missingUnit(.vi)) {
+            try Units.parse("5", for: .vi)
+        }
+    }
+
+    @Test func wrongKindOfUnitIsRejected() {
+        #expect(throws: UnitError.unknownUnit(.dx, "m/s")) {
+            try Units.parse("5 m/s", for: .dx)
+        }
+    }
+
+    @Test func notANumberIsRejected() {
+        #expect(throws: UnitError.notANumber(.t, "abc")) {
+            try Units.parse("abc", for: .t)
+        }
+    }
+
+    @Test func answersShowMetersAndFeet() {
+        #expect(Units.describe(.vf, 3.048) == "Vf = 3.048 m/s (10 ft/s)")
+        #expect(Units.describe(.dx, 30.48) == "Δx = 30.48 m (100 ft)")
+        #expect(Units.describe(.t, 2) == "t = 2 s")
+    }
+
+    // Default dropped ball, 20 m building: lands after 2.0203 s at 19.799 m/s.
+    @Test func droppedBallFromBuilding() throws {
+        let known: [Variable: Double] = [
+            .vi: try Units.parse("0 m/s", for: .vi)!,
+            .a: try Units.parse("9.8 m/s^2", for: .a)!,
+            .dx: try Units.parse("65.6168 ft", for: .dx)!,   // = 20 m
+        ]
+        let answers = try KinematicsSolver.solve(known)
+        #expect(answers.count == 1)
+        #expect(near(answers[0].t, 2.020305))
+        #expect(near(answers[0].vf, 19.79899))
+    }
+}
